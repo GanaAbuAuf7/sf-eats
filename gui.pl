@@ -1,17 +1,13 @@
-% SF Eats GUI back end. The web page loads sf_eats.pl first, so the knowledge
-% base, the main rule and the ask/2 shell are exactly the same as in the text
-% version. This file only changes how a question reaches the user.
-
-% In the text version ask_user/3 prints a menu and reads a number. Here the page
-% shows the menu, so asking stops and passes the question to the page.
+% SF Eats web version. The page loads sf_eats.pl first, so the places, the rules
+% and the ask/2 shell are the same as in the text version. Only the asking changes.
 :- abolish(ask_user/3).
+
+% Instead of printing the menu, we pass the question and its options to the page.
 ask_user(Q, Opts, _) :- throw(need(Q, Opts)).
 
-% gui_next(Kind, Data): what the page should show next.
-% Prolog runs the same recommend/1 rule as the text version. If it needs an
-% answer it does not have yet, the page gets that question and its options.
+% What the page should show next: a question, the suggestion, or nothing found.
 gui_next(ask, [A, Q, Options]) :-
-    catch((recommend(_) -> fail ; fail), need(Q, Opts), true), !,
+    catch(once(recommend(_)), need(Q, Opts), true), nonvar(Q), !,
     question(A, Q, _),
     findall([V, L], (member(V, Opts), nice(V, L)), Options).
 gui_next(done, [P, Name, Where, Others, Details]) :-
@@ -21,11 +17,9 @@ gui_next(done, [P, Name, Where, Others, Details]) :-
     details(P, Details).
 gui_next(none, []).
 
-% The page saves each answer the same way the text version does.
+% Save an answer, start over, or go back to an earlier question.
 gui_answer(A, V) :- assertz(known(yes, A, V)).
 gui_reset :- retractall(known(_, _, _)).
-
-% Go back to just before question A was answered.
 gui_back(A) :-
     findall(B-V, known(yes, B, V), Known),
     append(Keep, [A-_|_], Known), !,
@@ -33,8 +27,7 @@ gui_back(A) :-
     forall(member(B-V, Keep), assertz(known(yes, B, V))).
 gui_back(_).
 
-% What the page shows beside the question: the answers so far (skipped
-% questions included) and how many places still fit.
+% The answers so far and how many places still fit, for the side of the page.
 gui_answers(List) :-
     findall([A, Short, L], (known(yes, A, V), short(A, Short), shown(V, L)), List).
 gui_left(N) :- aggregate_all(count, candidate(_), N).
@@ -46,7 +39,7 @@ short(meal_time, 'Meal time').   short(dietary, 'Diet').   short(budget, 'Budget
 short(cuisine, 'Cuisine').   short(distance, 'Walk').   short(seating, 'Seating').
 short(group_size, 'Group').   short(reservation, 'Booking').
 
-% The facts about the recommended place, in plain words.
+% The details of the suggested place, in plain words.
 details(P, Rows) :-
     findall([Short, Text],
             ( member(A, [cuisine, budget, distance, dietary, meal_time, seating, reservation]),
@@ -55,7 +48,6 @@ details(P, Rows) :-
               atomic_list_concat(Ls, ', ', Text), fact_name(A, Short) ),
             Rows).
 
-% Wording for facts about a place (the menus word some answers for the user).
 fact_word(long, '20+ minutes') :- !.
 fact_word(walk_in, 'Walk in, no booking') :- !.
 fact_word(book_ahead, 'Book ahead') :- !.
