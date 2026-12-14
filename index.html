@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SF Eats</title>
+<meta name="claude:search" content="A small restaurant finder that suggests an affordable place to eat after a few multiple-choice questions, one at a time. A Prolog expert system running in the browser picks each next question and skips any that would not change the result. It has a dark blue header, a question card with answer buttons, a list of answers so far and a result with the place details.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1626);--ink:light-dark(#1a2233,#e6ebf3);--soft:light-dark(#5a6475,#9aa6b8);--fog:light-dark(#f3f5f8,#16213a);--line:light-dark(#d5dbe4,#2a3854);--acc:light-dark(#14305e,#8fb2ea);--navy:#14305e;--acc-ink:#ffffff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;overflow-x:clip}
+h1,h2{line-height:1.15;margin:0;font-weight:700}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--navy);color:#fff;border-bottom:4px solid #2f5aa0}
+header .in{max-width:1000px;margin:0 auto;padding:18px 20px}
+header h1{font-size:28px}
+header p{margin:4px 0 0;opacity:.85;font-size:15px}
+</style>
+<header><div class="in">
+  <h1>SF Eats</h1>
+  <p>Find an affordable place to eat near the Minerva res hall</p>
+</div></header>
+
+<style>
+main{max-width:1000px;margin:0 auto;padding:24px 20px 32px;display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:28px;align-items:start}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}}
+.card{border:1px solid var(--line);border-radius:6px;padding:22px 24px;background:var(--bg)}
+.step{color:var(--soft);font-size:14px;margin:0 0 4px}
+.card h2{font-size:24px;margin-bottom:16px}
+.opts{display:grid;gap:8px;max-width:460px}
+.opt{display:flex;gap:10px;align-items:center;text-align:left;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:10px 14px;min-height:46px}
+.opt:hover{border-color:var(--acc);background:var(--fog)}
+.opt b{flex:none;color:var(--soft);font-weight:400;width:1.4em}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+.ghost{background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:8px 14px;min-height:44px;font-size:15px}
+.ghost:hover{border-color:var(--ink)}
+.ghost[disabled]{opacity:.45;cursor:default}
+.left{margin:0 0 6px;font-size:15px}
+.left strong{font-size:22px;color:var(--acc)}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-bottom:22px}
+.bar i{display:block;height:100%;background:var(--acc);transition:width .3s}
+aside h3{font-size:15px;margin:0 0 6px}
+.ans{list-style:none;margin:0;padding:0}
+.ans li button{width:100%;display:grid;grid-template-columns:80px minmax(0,1fr);gap:8px;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:7px 0;font-size:15px}
+.ans li button:hover span:last-child{text-decoration:underline}
+.ans .k{color:var(--soft)}
+.ans .skip span:last-child{color:var(--soft)}
+.note{color:var(--soft);font-size:14px;margin-top:14px}
+.result h2{font-size:26px;margin-bottom:2px}
+.result .tag{color:var(--soft);font-size:14px;margin:0 0 4px}
+.result .where{color:var(--soft);margin:0 0 16px}
+.facts{display:grid;grid-template-columns:150px minmax(0,1fr);margin:0;border-top:1px solid var(--line)}
+.facts dt,.facts dd{margin:0;padding:7px 0;border-bottom:1px solid var(--line)}
+.facts dt{color:var(--soft)}
+.also{margin:16px 0 0}
+.load{color:var(--soft)}
+.err{color:#b3261e}
+</style>
+<main>
+  <section class="card" id="stage" aria-live="polite"><p class="load" id="load">Loading…</p></section>
+  <aside>
+    <p class="left"><strong id="n">21</strong> <span>places still match</span></p>
+    <div class="bar"><i id="bar" style="width:100%"></i></div>
+    <h3>Your answers</h3>
+    <ul class="ans" id="ans"><li class="note">Nothing yet.</li></ul>
+    <p class="note">Click any answer to change it. Questions marked “not needed” were skipped because none of their answers would change the result.</p>
+  </aside>
+</main>
+
+<style>
+footer{max-width:1000px;margin:0 auto;padding:0 20px 32px;color:var(--soft);font-size:14px}
+</style>
+<footer>SF Eats is a CS152 project by Team 5 at Minerva University. The suggestions come from our Prolog expert system, and the list of 21 places was last checked on 13 December 2026, so opening hours may have changed since.</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/swipl-wasm@8.3.1/dist/swipl/swipl-bundle.js"></script>
+<script>
+{
+  const TOTAL = 21;
+  const stage = document.getElementById('stage');
+  const ansList = document.getElementById('ans');
+  const nEl = document.getElementById('n');
+  const bar = document.getElementById('bar');
+  let pl = null;
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const q = (goal, binds) => pl.prolog.query(goal, binds || {}).once();
+
+  function draw() {
+    const next = q('gui_next(K, D)');
+    const side = q('gui_answers(L), gui_left(N)');
+    const answers = side.L || [];
+    const real = answers.filter(a => a[2] !== 'Not needed');
+    nEl.textContent = side.N;
+    nEl.nextElementSibling.textContent = side.N === 1 ? 'place still matches' : 'places still match';
+    bar.style.width = (100 * side.N / TOTAL) + '%';
+    ansList.innerHTML = answers.length ? answers.map(a =>
+      `<li class="${a[2] === 'Not needed' ? 'skip' : ''}"><button data-back="${esc(a[0])}"><span class="k">${esc(a[1])}</span><span>${esc(a[2])}</span></button></li>`
+    ).join('') : '<li class="note">Nothing yet.</li>';
+
+    const tools = `<div class="tools"><button class="ghost" id="back" ${real.length ? '' : 'disabled'}>Back</button><button class="ghost" id="restart">Start over</button></div>`;
+    if (next.K === 'ask') {
+      const [attr, question, opts] = next.D;
+      stage.className = 'card';
+      stage.innerHTML = `<p class="step">Question ${real.length + 1}</p><h2>${esc(question)}</h2>
+        <div class="opts">${opts.map((o, i) => `<button class="opt" data-a="${esc(attr)}" data-v="${esc(o[0])}"><b>${i + 1}.</b><span>${esc(o[1])}</span></button>`).join('')}</div>${tools}`;
+    } else if (next.K === 'done') {
+      const [, name, where, others, facts] = next.D;
+      stage.className = 'card result';
+      stage.innerHTML = `<p class="tag">Our pick for you</p><h2>${esc(name)}</h2><p class="where">${esc(where)}</p>
+        <dl class="facts">${facts.map(f => `<dt>${esc(f[0])}</dt><dd>${esc(f[1])}</dd>`).join('')}</dl>
+        ${others.length ? `<p class="also"><strong>Also worth a look:</strong> ${others.map(esc).join(', ')}</p>` : ''}
+        <p class="note">Based on your ${real.length} answer${real.length === 1 ? '' : 's'}. Opening hours can change, so check before you go.</p>${tools}`;
+    } else {
+      stage.className = 'card';
+      stage.innerHTML = `<h2>No place matches those answers</h2><p>Try changing one of your answers.</p>${tools}`;
+    }
+  }
+
+  stage.addEventListener('click', e => {
+    const opt = e.target.closest('.opt');
+    if (opt) { q('gui_answer(A, V)', { A: opt.dataset.a, V: opt.dataset.v }); return draw(); }
+    if (e.target.closest('#restart')) { q('gui_reset'); return draw(); }
+    if (e.target.closest('#back')) {
+      const real = (q('gui_answers(L)').L || []).filter(a => a[2] !== 'Not needed');
+      if (real.length) q('gui_back(A)', { A: real[real.length - 1][0] });
+      return draw();
+    }
+  });
+  ansList.addEventListener('click', e => {
+    const b = e.target.closest('[data-back]');
+    if (b) { q('gui_back(A)', { A: b.dataset.back }); draw(); }
+  });
+  document.addEventListener('keydown', e => {
+    const n = Number(e.key);
+    const opts = stage.querySelectorAll('.opt');
+    if (n >= 1 && n <= opts.length) opts[n - 1].click();
+  });
+
+  (async () => {
+    try {
+      pl = await SWIPL({ arguments: ['-q'] });
+      for (const f of ['sf_eats', 'gui']) {
+        const r = await fetch(f + '.pl');
+        if (!r.ok) throw new Error('could not load ' + f + '.pl');
+        pl.FS.writeFile('/' + f + '.pl', await r.text());
+      }
+      q("consult('/sf_eats.pl'), consult('/gui.pl')");
+      q('gui_reset');
+      draw();
+    } catch (err) {
+      stage.innerHTML = `<p class="err">Sorry, the page could not load (${esc(err.message || err)}). Please refresh, or use the text version on SWISH.</p>`;
+    }
+  })();
+}
+</script>
+</body>
+</html>
